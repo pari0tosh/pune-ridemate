@@ -6,17 +6,29 @@ export function normalizePhone(input: string): string | null {
   return null;
 }
 
-export function whatsappLink(phone: string, text: string) {
-  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+/** Normalise an Indian mobile number to E.164 (+919876543210), or null if invalid. */
+export function normalizeE164Phone(input: string): string | null {
+  const digits = normalizePhone(input);
+  return digits ? `+${digits}` : null;
 }
 
-export function callLink(phone: string) {
-  return `tel:+${phone}`;
+/** Mask an E.164 or 91-prefixed Indian phone number for self-only display. */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const last4 = digits.slice(-4);
+  return `+91 ••••• •${last4}`;
+}
+
+/** Validate a 6-digit numeric PIN. */
+export function isValidPin(pin: string): boolean {
+  return /^\d{6}$/.test(pin);
 }
 
 export function newGuestId() {
   try {
     if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
-  } catch { /* older Android browsers */ }
+  } catch {
+    /* older Android browsers */
+  }
   return `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }

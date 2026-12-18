@@ -86,8 +86,14 @@ type Trip = { pickup_lat: number; pickup_lng: number; dest_lat: number; dest_lng
 function distToSegment(p: [number, number], a: [number, number], b: [number, number]) {
   const kx = 104.6; // km per degree lng at Pune latitude
   const ky = 111.0;
-  const ax = a[1] * kx, ay = a[0] * ky, bx = b[1] * kx, by = b[0] * ky, px = p[1] * kx, py = p[0] * ky;
-  const dx = bx - ax, dy = by - ay;
+  const ax = a[1] * kx,
+    ay = a[0] * ky,
+    bx = b[1] * kx,
+    by = b[0] * ky,
+    px = p[1] * kx,
+    py = p[0] * ky;
+  const dx = bx - ax,
+    dy = by - ay;
   const len2 = dx * dx + dy * dy || 1e-9;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
@@ -96,7 +102,10 @@ function distToSegment(p: [number, number], a: [number, number], b: [number, num
 /** Estimated route overlap 0–100: same direction, close pickups, and destination on or near my route. */
 export function routeOverlap(me: Trip, other: Trip) {
   const v1: [number, number] = [me.dest_lat - me.pickup_lat, me.dest_lng - me.pickup_lng];
-  const v2: [number, number] = [other.dest_lat - other.pickup_lat, other.dest_lng - other.pickup_lng];
+  const v2: [number, number] = [
+    other.dest_lat - other.pickup_lat,
+    other.dest_lng - other.pickup_lng,
+  ];
   const n1 = Math.hypot(v1[0], v1[1]) || 1e-9;
   const n2 = Math.hypot(v2[0], v2[1]) || 1e-9;
   const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (n1 * n2);
@@ -105,7 +114,11 @@ export function routeOverlap(me: Trip, other: Trip) {
   const pickupScore = Math.max(0, 1 - pickupGap / 6);
   const destGap = Math.min(
     km(me.dest_lat, me.dest_lng, other.dest_lat, other.dest_lng),
-    distToSegment([other.dest_lat, other.dest_lng], [me.pickup_lat, me.pickup_lng], [me.dest_lat, me.dest_lng]),
+    distToSegment(
+      [other.dest_lat, other.dest_lng],
+      [me.pickup_lat, me.pickup_lng],
+      [me.dest_lat, me.dest_lng],
+    ),
   );
   const destScore = Math.max(0, 1 - destGap / 5);
   return Math.round((direction * 0.35 + pickupScore * 0.3 + destScore * 0.35) * 100);
@@ -113,9 +126,16 @@ export function routeOverlap(me: Trip, other: Trip) {
 
 /** Position (0..1) of p projected onto segment a→b, plus distance in km. */
 function project(p: [number, number], a: [number, number], b: [number, number]) {
-  const kx = 104.6, ky = 111.0;
-  const ax = a[1] * kx, ay = a[0] * ky, bx = b[1] * kx, by = b[0] * ky, px = p[1] * kx, py = p[0] * ky;
-  const dx = bx - ax, dy = by - ay;
+  const kx = 104.6,
+    ky = 111.0;
+  const ax = a[1] * kx,
+    ay = a[0] * ky,
+    bx = b[1] * kx,
+    by = b[0] * ky,
+    px = p[1] * kx,
+    py = p[0] * ky;
+  const dx = bx - ax,
+    dy = by - ay;
   const len2 = dx * dx + dy * dy || 1e-9;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
   return { t, d: Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) };
@@ -152,7 +172,12 @@ export function slotStart(slot: Slot, now = new Date()) {
 }
 
 /** Whether a ride departure matches the selected time window. */
-export function timeMatches(mode: "now" | "scheduled", target: Date, departAt: Date, now = new Date()) {
+export function timeMatches(
+  mode: "now" | "scheduled",
+  target: Date,
+  departAt: Date,
+  now = new Date(),
+) {
   if (mode === "now") {
     const diff = departAt.getTime() - now.getTime();
     return diff >= -5 * 60000 && diff <= 20 * 60000;
@@ -161,9 +186,3 @@ export function timeMatches(mode: "now" | "scheduled", target: Date, departAt: D
 }
 
 export const AVATARS = ["🦊", "🐼", "🐯", "🦉", "🐨", "🐸", "🦁", "🐧", "🐙", "🦄", "🐝", "🐳"];
-
-export const TAXI_APPS = [
-  { name: "Rapido", url: "https://www.rapido.bike/" },
-  { name: "Ola", url: "https://book.olacabs.com/" },
-  { name: "Uber", url: "https://m.uber.com/looking" },
-];
