@@ -1,0 +1,1 @@
+ALTER TABLE public.rides ADD COLUMN vehicle_type text CHECK (vehicle_type IN ('2wheeler', '4wheeler', 'auto'));
