@@ -1,0 +1,1 @@
+UPDATE public.rides SET depart_at = now() + (CASE WHEN mode='now' THEN interval '12 minutes' ELSE interval '14 hours' END) WHERE guest_id LIKE 'seed-%';
