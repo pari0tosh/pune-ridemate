@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isValidPin, maskPhone, newGuestId, normalizeE164Phone, normalizePhone } from "./contact";
+import {
+  isValidPin,
+  maskPhone,
+  newGuestId,
+  normalizeE164Phone,
+  normalizePhone,
+  phoneToSyntheticEmail,
+} from "./contact";
 
 describe("normalizePhone", () => {
   it("adds India code to a 10-digit mobile", () =>
@@ -14,6 +21,19 @@ describe("normalizeE164Phone", () => {
   it("formats as +91XXXXXXXXXX", () =>
     expect(normalizeE164Phone("9876543210")).toBe("+919876543210"));
   it("rejects invalid numbers", () => expect(normalizeE164Phone("12345")).toBeNull());
+});
+
+describe("phoneToSyntheticEmail", () => {
+  it("maps 10-digit mobile to synthetic email", () =>
+    expect(phoneToSyntheticEmail("98765 43210")).toBe("919876543210@users.ridemate.invalid"));
+  it("maps +91 and leading-0 formats identically", () => {
+    expect(phoneToSyntheticEmail("+91-9876543210")).toBe("919876543210@users.ridemate.invalid");
+    expect(phoneToSyntheticEmail("09876543210")).toBe("919876543210@users.ridemate.invalid");
+  });
+  it("returns null for invalid numbers", () => {
+    expect(phoneToSyntheticEmail("12345")).toBeNull();
+    expect(phoneToSyntheticEmail("1234567890")).toBeNull();
+  });
 });
 
 describe("maskPhone", () => {

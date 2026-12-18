@@ -64,7 +64,7 @@ export function AuthGate({ onAuthenticated }: { onAuthenticated: () => Promise<v
       }
 
       const { error: signInErr } = await supabase.auth.signInWithPassword({
-        phone: res.e164Phone,
+        email: res.syntheticEmail,
         password: pin,
       });
 

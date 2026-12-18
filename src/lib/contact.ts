@@ -12,6 +12,12 @@ export function normalizeE164Phone(input: string): string | null {
   return digits ? `+${digits}` : null;
 }
 
+/** Map a valid Indian mobile number to a synthetic email for Supabase Auth (never shown to users). */
+export function phoneToSyntheticEmail(input: string): string | null {
+  const digits = normalizePhone(input);
+  return digits ? `${digits}@users.ridemate.invalid` : null;
+}
+
 /** Mask an E.164 or 91-prefixed Indian phone number for self-only display. */
 export function maskPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");

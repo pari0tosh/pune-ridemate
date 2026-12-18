@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { isValidPin, normalizeE164Phone } from "@/lib/contact";
+import { isValidPin, normalizeE164Phone, phoneToSyntheticEmail } from "@/lib/contact";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -46,14 +46,21 @@ function createStatelessAuthClient() {
 }
 
 export type PinAuthResult =
-  | { ok: true; e164Phone: string; created: boolean }
+  | { ok: true; syntheticEmail: string; created: boolean }
   | { ok: false; error: string; needsName?: boolean };
+
+export function wrongPinErrorMessage(locked: boolean): string {
+  return locked
+    ? "Too many wrong PIN attempts. Try again in 15 minutes."
+    : "Wrong PIN for this number";
+}
 
 export const loginOrCreatePinAccount = createServerFn({ method: "POST" })
   .inputValidator((raw: unknown) => LoginOrCreateSchema.parse(raw))
   .handler(async ({ data }): Promise<PinAuthResult> => {
     const e164Phone = normalizeE164Phone(data.phone);
-    if (!e164Phone) {
+    const syntheticEmail = phoneToSyntheticEmail(data.phone);
+    if (!e164Phone || !syntheticEmail) {
       return { ok: false, error: "Enter a valid 10-digit Indian mobile number." };
     }
     if (!isValidPin(data.pin)) {
@@ -66,7 +73,7 @@ export const loginOrCreatePinAccount = createServerFn({ method: "POST" })
       await import("@/lib/auth-rate-limit.server");
 
     if (await checkPinRateLimit(rateKeys)) {
-      return { ok: false, error: "Too many wrong PIN attempts. Try again in 15 minutes." };
+      return { ok: false, error: wrongPinErrorMessage(true) };
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -81,7 +88,6 @@ export const loginOrCreatePinAccount = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (!existingProfile) {
-      // Attempt to create a new auth user with phone_confirm: true (no SMS sent)
       if (!cleanName) {
         return {
           ok: false,
@@ -90,10 +96,11 @@ export const loginOrCreatePinAccount = createServerFn({ method: "POST" })
         };
       }
 
+      // Create Supabase Auth user with synthetic email identity (no SMS provider required)
       const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
-        phone: e164Phone,
+        email: syntheticEmail,
         password: data.pin,
-        phone_confirm: true,
+        email_confirm: true,
         user_metadata: { display_name: cleanName, avatar: cleanAvatar },
       });
 
@@ -111,22 +118,22 @@ export const loginOrCreatePinAccount = createServerFn({ method: "POST" })
           return { ok: false, error: "Could not finish creating your profile. Please try again." };
         }
         await clearPinFailures(rateKeys);
-        return { ok: true, e164Phone, created: true };
+        return { ok: true, syntheticEmail, created: true };
       }
 
       const msg = createErr?.message?.toLowerCase() ?? "";
       const isAlreadyRegistered =
         msg.includes("already") || msg.includes("exists") || msg.includes("registered");
       if (!isAlreadyRegistered) {
-        console.error("[Auth] createUser error:", createErr?.message);
+        console.error("[Auth] createUser failed:", createErr?.message ?? "unknown");
         return { ok: false, error: "Could not sign in right now. Please try again." };
       }
     }
 
-    // Existing account: verify PIN server-side so rate limiting applies uniformly
+    // Existing account: verify PIN server-side via synthetic email identity
     const authClient = createStatelessAuthClient();
     const { data: signInData, error: signInErr } = await authClient.auth.signInWithPassword({
-      phone: e164Phone,
+      email: syntheticEmail,
       password: data.pin,
     });
 
@@ -134,9 +141,7 @@ export const loginOrCreatePinAccount = createServerFn({ method: "POST" })
       const locked = await recordPinFailure(rateKeys);
       return {
         ok: false,
-        error: locked
-          ? "Too many wrong PIN attempts. Try again in 15 minutes."
-          : "Wrong PIN for this number",
+        error: wrongPinErrorMessage(locked),
       };
     }
 
@@ -154,7 +159,7 @@ export const loginOrCreatePinAccount = createServerFn({ method: "POST" })
       });
     }
 
-    return { ok: true, e164Phone, created: false };
+    return { ok: true, syntheticEmail, created: false };
   });
 
 export const changePinFn = createServerFn({ method: "POST" })
@@ -175,7 +180,8 @@ export const changePinFn = createServerFn({ method: "POST" })
       .eq("id", context.userId)
       .single();
 
-    if (profErr || !profile?.phone) {
+    const syntheticEmail = profile?.phone ? phoneToSyntheticEmail(profile.phone) : null;
+    if (profErr || !profile?.phone || !syntheticEmail) {
       return { ok: false, error: "Profile not found." };
     }
 
@@ -185,12 +191,12 @@ export const changePinFn = createServerFn({ method: "POST" })
       await import("@/lib/auth-rate-limit.server");
 
     if (await checkPinRateLimit(rateKeys)) {
-      return { ok: false, error: "Too many wrong PIN attempts. Try again in 15 minutes." };
+      return { ok: false, error: wrongPinErrorMessage(true) };
     }
 
     const authClient = createStatelessAuthClient();
     const { error: verifyErr } = await authClient.auth.signInWithPassword({
-      phone: profile.phone,
+      email: syntheticEmail,
       password: data.currentPin,
     });
 
@@ -198,9 +204,7 @@ export const changePinFn = createServerFn({ method: "POST" })
       const locked = await recordPinFailure(rateKeys);
       return {
         ok: false,
-        error: locked
-          ? "Too many wrong PIN attempts. Try again in 15 minutes."
-          : "Current PIN is incorrect.",
+        error: locked ? wrongPinErrorMessage(true) : "Current PIN is incorrect.",
       };
     }
 
